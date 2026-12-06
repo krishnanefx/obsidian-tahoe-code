@@ -3,7 +3,8 @@
  * formatting with real formatters, language servers and AI ghost text.
  */
 
-import { Setting } from "obsidian";
+import { Setting, Platform } from "obsidian";
+import { keys } from "../keys";
 import { Tools } from "./tools";
 import { lintExtension } from "./lint";
 import { format, formatterFor } from "./formatters";
@@ -80,7 +81,7 @@ function settings(plugin, tools, lsp, ghost, containerEl, toggle, save) {
       .setDesc("The folder of github.com/mathworks/MATLAB-language-server after building it (it has out/index.js).")
       .addText((t) =>
         t
-          .setPlaceholder("/Users/you/MATLAB-language-server")
+          .setPlaceholder(Platform.isWin ? "C:\\Users\\you\\MATLAB-language-server" : "/Users/you/MATLAB-language-server")
           .setValue((s.serverPaths || {}).matlab || "")
           .onChange(async (v) => {
             s.serverPaths = Object.assign({}, s.serverPaths, { matlab: v.trim() });
@@ -94,7 +95,7 @@ function settings(plugin, tools, lsp, ghost, containerEl, toggle, save) {
   toggle("inlineEdit", "⌘I to edit with AI", "In a code block, ⌘I asks a local model to change the selected lines (or the block) the way you describe. The change shows as a diff; ⌘↩ keeps it, Esc throws it away.");
   toggle("equationToCode", "⌘I on an equation writes it as code", "With the cursor in a $$ … $$ or $ … $ equation, ⌘I (or right-click › Turn equation into code) has the same model write it as a Python, MATLAB, Julia or C++ function, named after your notes, with a quick check that runs straight away.");
   new Setting(containerEl)
-    .setName("Model for ⌘I")
+    .setName(keys("Model for ⌘I"))
     .setDesc("Automatic prefers an Ollama coding model of 3–12 GB, then a general Ollama model of 2–10 GB, then a smaller coding model, then Apple Intelligence.")
     .addDropdown(async (d) => {
       d.addOption("auto", "Automatic");
@@ -102,7 +103,7 @@ function settings(plugin, tools, lsp, ghost, containerEl, toggle, save) {
       for (const m of await ghost.availableModels()) d.addOption(`ollama:${m.name}`, `${m.name} (${(m.size / 1e9).toFixed(1)} GB)`);
       d.setValue(s.editModel || "auto").onChange(async (v) => ((s.editModel = v), save()));
     });
-  toggle("ghost", "Suggest code as you type", "When you pause at the end of a line, a local model's suggestion appears in grey. Tab takes it, Esc drops it. Free, and nothing leaves this Mac.");
+  toggle("ghost", "Suggest code as you type", "When you pause at the end of a line, a local model's suggestion appears in grey. Tab takes it, Esc drops it. Free, and nothing leaves your computer.");
   const model = new Setting(containerEl).setName("Model").setDesc("Automatic prefers an Ollama coding model, then a general Ollama model under 10 GB, then Apple Intelligence (through Tahoe Intelligence).");
   model.addDropdown(async (d) => {
     d.addOption("auto", "Automatic");

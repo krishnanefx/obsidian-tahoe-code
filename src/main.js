@@ -12,6 +12,7 @@
  */
 
 import { Plugin, PluginSettingTab, Setting, Platform, Notice, debounce } from "obsidian";
+import { keys } from "./keys";
 import { editingExtension, toggleComment, duplicateLine, moveLines, inBlock } from "./editing";
 import { visualsExtension } from "./visuals";
 import { completionExtension, templateExpander } from "./complete";
@@ -142,7 +143,7 @@ export default class TahoeCodePlugin extends Plugin {
         this.desktop = desktop.start(this);
         extensions.push(...this.desktop.extensions);
       } catch (e) {
-        console.warn("Tahoe Code: Mac tools unavailable", e);
+        console.warn("Tahoe Code: desktop tools unavailable", e);
       }
     }
     this.registerEditorExtension(extensions);
@@ -365,8 +366,8 @@ class TahoeCodeSettingTab extends PluginSettingTab {
     containerEl.empty();
     const toggle = (key, name, desc) =>
       new Setting(containerEl)
-        .setName(name)
-        .setDesc(desc)
+        .setName(keys(name))
+        .setDesc(keys(desc))
         .addToggle((t) => t.setValue(!!s[key]).onChange(async (v) => ((s[key] = v), save())));
 
     containerEl.createEl("p", { cls: "setting-item-description", text: "Everything here applies inside code blocks only. The rest of your notes work as before." });

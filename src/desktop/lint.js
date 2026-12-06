@@ -1,5 +1,5 @@
 /*
- * Check while you type (Mac): when you pause, each code block is checked
+ * Check while you type (desktop): when you pause, each code block is checked
  * with the language's own tool and problems are underlined; hover one to
  * read it. Results are kept per block text, so only changed blocks are
  * checked again. A language with a running language server uses its
@@ -17,7 +17,7 @@ const MATLAB_SKIP = new Set(["NOPTS", "NOPRT", "NASGU", "DEFNU", "INUSD", "INUSL
 
 const PY_CHECK = String.raw`
 import ast, builtins, difflib, json, sys
-data = json.load(sys.stdin)
+data = json.loads(sys.stdin.buffer.read().decode("utf-8"))
 src, context = data["code"], data["context"]
 out = []
 try:
@@ -62,7 +62,7 @@ const CPP_SHIM = "#include <algorithm>\n#include <array>\n#include <bitset>\n#in
 // file:line:col: severity: message (clang, swiftc)
 function parseColon(text, name) {
   const out = [];
-  const re = new RegExp(`(?:^|/)${name.replace(/[.+]/g, "\\$&")}:(\\d+):(\\d+):\\s*(fatal error|error|warning):\\s*(.+)$`, "gm");
+  const re = new RegExp(`(?:^|[\\\\/])${name.replace(/[.+]/g, "\\$&")}:(\\d+):(\\d+):\\s*(fatal error|error|warning):\\s*(.+)$`, "gm");
   let m;
   while ((m = re.exec(text))) out.push({ line: +m[1], col: +m[2] - 1, msg: m[4].trim(), severity: m[3].includes("error") ? "error" : "warning" });
   return out;
@@ -95,8 +95,9 @@ class Checker {
     const t = this.tools;
     switch (def.id) {
       case "python": {
-        const py = (await t.which("python3")) || "/usr/bin/python3";
-        const r = await t.run(py, ["-c", PY_CHECK], { input: JSON.stringify({ code, context }), timeout: 6000 });
+        const py = await t.python();
+        if (!py) return [];
+        const r = await t.run(py[0], [...py.slice(1), "-c", PY_CHECK], { input: JSON.stringify({ code, context }), timeout: 6000 });
         try {
           return JSON.parse(r.stdout || "[]").map((p) => Object.assign(p, { fixes: pythonFixes(p) }));
         } catch {
@@ -153,7 +154,7 @@ class Checker {
         const file = t.scratch(`${cls}.java`, code);
         const out = path.join(t.dir, "javac-out");
         fs.mkdirSync(out, { recursive: true });
-        const r = await t.run(javac, ["-d", out, "-Xlint:none", "-proc:none", file], { timeout: 15000 });
+        const r = await t.run(javac, ["-d", out, "-encoding", "UTF-8", "-Xlint:none", "-proc:none", file], { timeout: 15000 });
         const res = [];
         const re = new RegExp(`${cls}\\.java:(\\d+): (error|warning): (.+)\\n(.*)\\n(\\s*)\\^`, "g");
         let m;
@@ -176,7 +177,8 @@ class Checker {
         return [...r.stderr.matchAll(/^(.+?) at - line (\d+)/gm)].filter((m) => !/syntax OK/.test(m[1])).map((m) => ({ line: +m[2], col: 0, msg: m[1], severity: "error" }));
       }
       case "shell": {
-        const sh = (await t.which("bash")) || "/bin/bash";
+        const sh = await t.bash();
+        if (!sh) return [];
         const r = await t.run(sh, ["-n"], { input: code, timeout: 6000 });
         return [...r.stderr.matchAll(/line (\d+): (.+)$/gm)].map((m) => ({ line: +m[1], col: 0, msg: m[2], severity: "error" }));
       }
@@ -253,4 +255,4 @@ function lintExtension(plugin, tools, lsp) {
   return { extension: linter(source, { delay: 900 }), checker, refresh };
 }
 
-export { lintExtension, toDiagnostics };
+export { lintExtension, toDiagnostics, parseColon };

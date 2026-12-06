@@ -121,7 +121,7 @@ function distance(a, b) {
 function attachClangFixits(stderr, problems, fileName) {
   const lines = stderr.split("\n");
   let current = null;
-  const head = new RegExp(`(?:^|/)${fileName.replace(/[.+]/g, "\\$&")}:(\\d+):(\\d+):\\s*(?:fatal error|error|warning):`);
+  const head = new RegExp(`(?:^|[\\\\/])${fileName.replace(/[.+]/g, "\\$&")}:(\\d+):(\\d+):\\s*(?:fatal error|error|warning):`);
   for (const line of lines) {
     const h = head.exec(line);
     if (h) {

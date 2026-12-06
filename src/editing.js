@@ -10,6 +10,7 @@ import { EditorView, keymap } from "@codemirror/view";
 import { completionStatus, acceptCompletion, closeCompletion, hasNextSnippetField, nextSnippetField, hasPrevSnippetField, prevSnippetField } from "@codemirror/autocomplete";
 import { moveLineUp, moveLineDown, copyLineDown } from "@codemirror/commands";
 import { blockAt, splitLine, blockCode, indentUnitOf } from "./blocks";
+import { SELECT_NEXT_KEY } from "./keys";
 import { lexCached } from "./lexer";
 
 const PAIRS = { "(": ")", "[": "]", "{": "}" };
@@ -451,7 +452,7 @@ function duplicateLine(view) {
   return copyLineDown(view);
 }
 
-// ⌃G: add the next occurrence of the selection (or the word) to the selection, within the block.
+// ⌃G (Alt+J on Windows and Linux): add the next occurrence of the selection (or the word) to the selection, within the block.
 function selectNext(view) {
   const { state } = view;
   const block = inBlock(state, state.selection.main.head);
@@ -507,7 +508,7 @@ function editingExtension(plugin) {
         { key: "Alt-ArrowDown", run: guard("lineOps", withinBlock(moveLineDown, "down")) },
         { key: "Shift-Alt-ArrowUp", run: guard("lineOps", withinBlock(moveLineUp, "up")) },
         { key: "Shift-Alt-ArrowDown", run: guard("lineOps", withinBlock(moveLineDown, "down")) },
-        { key: "Ctrl-g", run: guard("lineOps", selectNext) },
+        { key: SELECT_NEXT_KEY(), run: guard("lineOps", selectNext) },
         { key: "Shift-F6", run: guard("lineOps", renameInBlock) },
         { key: "Escape", run: (view) => !!(plugin.ghost && plugin.ghost.dismiss(view)) },
       ])

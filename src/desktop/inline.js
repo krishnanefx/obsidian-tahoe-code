@@ -9,7 +9,7 @@
  * Apple Intelligence through Tahoe Intelligence.
  */
 
-import {  } from "obsidian";
+import { keys } from "../keys";
 import { StateField, StateEffect } from "@codemirror/state";
 import { Decoration, WidgetType, EditorView, keymap } from "@codemirror/view";
 import { Prec } from "@codemirror/state";
@@ -133,7 +133,7 @@ class ReviewWidget extends WidgetType {
       b.className = cls;
       b.addEventListener("mousedown", (e) => (e.preventDefault(), fn()));
     };
-    btn("Keep  ⌘↩", "tc-ai-keep", () => this.inline.accept(view));
+    btn(keys("Keep  ⌘↩"), "tc-ai-keep", () => this.inline.accept(view));
     btn("Discard  ⎋", "tc-ai-discard", () => this.inline.cancel(view));
     btn("Try again", "tc-ai-again", () => this.inline.again(view));
     return bar;

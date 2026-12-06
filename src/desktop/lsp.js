@@ -1,5 +1,5 @@
 /*
- * Language servers (Mac): the same engines IDEs use. Each code block is a
+ * Language servers (desktop): the same engines IDEs use. Each code block is a
  * document the server sees (Python and MATLAB blocks also see the note's
  * earlier blocks of that language, so names defined above are known). They
  * give typed suggestions, docs on hover, parameter hints while you type a
@@ -15,12 +15,34 @@ import { hoverTooltip, showTooltip, ViewPlugin, EditorView } from "@codemirror/v
 import { StateField, StateEffect } from "@codemirror/state";
 import { snippet } from "@codemirror/autocomplete";
 import { blockAt, blockCode, blocksOfLang, splitLine } from "../blocks";
-import { matlabRoot } from "./tools";
+import { matlabRoot, spawnTool, killTool } from "./tools";
 import { toDiagnostics } from "./lint";
 import { nameFixes } from "./quickfix";
 import { lexCached } from "../lexer";
 import { wordsFor } from "../langs";
-import { fs, path, childProcess } from "../node";
+import { fs, path } from "../node";
+
+const WINDOWS = typeof process !== "undefined" && process.platform === "win32";
+
+// A file's address for a server: file:///C:/Users/… on Windows.
+function fileUri(p, windows = WINDOWS) {
+  if (!windows) return `file://${p}`;
+  const parts = p.replace(/\\/g, "/").split("/");
+  return "file:///" + parts.map((s, i) => (i === 0 && /^[A-Za-z]:$/.test(s) ? s : encodeURIComponent(s))).join("/");
+}
+
+// The same file whichever way a server writes its address (file:///c%3A/… or
+// file:///C:/…): Windows paths ignore case and encoding.
+function uriKey(uri, windows = WINDOWS) {
+  if (!windows || !uri) return uri;
+  let u = String(uri);
+  try {
+    u = decodeURIComponent(u);
+  } catch {
+    // keep it as written
+  }
+  return u.replace(/\\/g, "/").toLowerCase();
+}
 
 // Pyright tuned for notes: undefined names stay errors, type quibbles are
 // warnings, and what notebooks do all the time (redefining a name in a later
@@ -67,7 +89,7 @@ function hash(s) {
 class Rpc {
   constructor(command, args, { cwd, env, onNotify, onExit, settings = {} }) {
     this.settings = settings;
-    this.child = childProcess.spawn(command, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+    this.child = spawnTool(command, args, { cwd, env });
     this.next = 1;
     this.pending = new Map();
     this.buffer = Buffer.alloc(0);
@@ -165,13 +187,7 @@ class Rpc {
       .catch(() => {})
       .then(() => {
         this.notify("exit");
-        window.setTimeout(() => {
-          try {
-            this.child.kill("SIGKILL");
-          } catch {
-            // it has already exited
-          }
-        }, 500);
+        window.setTimeout(() => killTool(this.child), 500);
       });
   }
 }
@@ -202,7 +218,7 @@ class Server {
       env: manager.tools.env(),
       onNotify: (method, params) => {
         if (method === "textDocument/publishDiagnostics") {
-          this.diagnostics.set(params.uri, params.diagnostics || []);
+          this.diagnostics.set(uriKey(params.uri), params.diagnostics || []);
           manager.refreshLint();
         }
       },
@@ -211,7 +227,7 @@ class Server {
         manager.serverDied(this);
       },
     });
-    const rootUri = `file://${this.root}`;
+    const rootUri = fileUri(this.root);
     this.ready = this.rpc
       .request(
         "initialize",
@@ -253,7 +269,7 @@ class Server {
     const ext = block.def.ext || "txt";
     const folder = this.spec.id === "clangd" ? path.join(this.root, lang, hash(sourcePath || "note")) : path.join(this.root, hash(sourcePath || "note"));
     const file = path.join(folder, `block${index}.${ext}`);
-    const uri = `file://${file}`;
+    const uri = fileUri(file);
     let doc = this.docs.get(uri);
     if (!doc || doc.text !== text) {
       fs.mkdirSync(folder, { recursive: true });
@@ -393,7 +409,7 @@ class LspManager {
     const server = this.server(block.def.id);
     if (!server) return [];
     const doc = server.sync(state, block, this.sourcePath());
-    const list = server.diagnostics.get(doc.uri) || [];
+    const list = server.diagnostics.get(uriKey(doc.uri)) || [];
     const problems = list
       .filter((d) => d.range.start.line >= doc.prefixLines)
       .map((d) => ({
@@ -406,7 +422,9 @@ class LspManager {
         // clangd's fixes, sent along with the problem
         fixes: (d.codeActions || [])
           .map((a) => {
-            const changes = (a.edit && a.edit.changes && a.edit.changes[doc.uri]) || [];
+            const all = (a.edit && a.edit.changes) || {};
+            const key = Object.keys(all).find((u) => uriKey(u) === uriKey(doc.uri));
+            const changes = (key && all[key]) || [];
             const edits = changes
               .filter((e) => e.range.start.line >= doc.prefixLines)
               .map((e) => ({ line: e.range.start.line - doc.prefixLines + 1, col: e.range.start.character, endLine: e.range.end.line - doc.prefixLines + 1, endCol: e.range.end.character, text: e.newText }));
@@ -496,7 +514,7 @@ class LspManager {
     if (!loc) return null;
     const uri = loc.uri || loc.targetUri;
     const range = loc.targetSelectionRange || loc.range || loc.targetRange;
-    if (uri !== doc.uri || !range || range.start.line < doc.prefixLines) return null;
+    if (uriKey(uri) !== uriKey(doc.uri) || !range || range.start.line < doc.prefixLines) return null;
     const n = block.firstLine + range.start.line - doc.prefixLines;
     if (n > block.lastLine) return null;
     const target = view.state.doc.line(n);
@@ -723,4 +741,4 @@ function signatureDom(sig, active) {
   return dom;
 }
 
-export { LspManager, SERVERS };
+export { LspManager, SERVERS, fileUri, uriKey };
