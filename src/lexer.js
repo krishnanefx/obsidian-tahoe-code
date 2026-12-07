@@ -108,7 +108,13 @@ function lex(text, def) {
     }
     if (/[0-9]/.test(c)) {
       let j = i + 1;
-      while (j < n && /[\w.]/.test(text[j])) j++;
+      const hex = /^0[xX]/.test(text.slice(i, i + 2));
+      while (j < n) {
+        if (/[\w.]/.test(text[j])) j++;
+        // The sign of an exponent belongs to the number: 1e-5, 2.5E+3 (but not hex 0xE-1).
+        else if (!hex && (text[j] === "-" || text[j] === "+") && /[eE]/.test(text[j - 1]) && /[0-9]/.test(text[j + 1] || "") && /[0-9.]/.test(text[j - 2] || "")) j++;
+        else break;
+      }
       tokens.push({ type: "number", from: i, to: j });
       prev = text[j - 1];
       i = j;
