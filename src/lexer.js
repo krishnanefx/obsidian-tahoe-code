@@ -106,7 +106,8 @@ function lex(text, def) {
       i = j;
       continue;
     }
-    if (/[0-9]/.test(c)) {
+    // A number, or one that starts with the point (.5): not after a name or bracket (a.5, x[0].5) or another point (1..5).
+    if (/[0-9]/.test(c) || (c === "." && /[0-9]/.test(text[i + 1] || "") && !/[\w$)\]}.]/.test(text[i - 1] || ""))) {
       let j = i + 1;
       const hex = /^0[xX]/.test(text.slice(i, i + 2));
       while (j < n) {
