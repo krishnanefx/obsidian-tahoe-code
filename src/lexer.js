@@ -81,6 +81,16 @@ function lex(text, def) {
       i = to;
       continue;
     }
+    // Rust and Julia write a character as 'x' or '"' or '\n' (their strings use " only); a lifetime ('a) and Julia's transpose (A') don't close.
+    if (c === "'" && (def.id === "rust" || def.id === "julia") && !(def.id === "julia" && /[\w)\]}'.]/.test(prev) && text[i - 1] !== " ")) {
+      const m = /^'(\\[^\n]|[^'\\\n])'/.exec(text.slice(i, i + 4));
+      if (m) {
+        tokens.push({ type: "string", from: i, to: i + m[0].length, closed: true });
+        prev = "'";
+        i += m[0].length;
+        continue;
+      }
+    }
     if (OPEN.includes(c)) {
       tokens.push({ type: "open", from: i, to: i + 1, ch: c });
       prev = c;
