@@ -17,9 +17,28 @@ function reindent(lines, def, unit) {
   const u = unitWidth(unit);
   let prevCol = 0;
   let prevBody = null;
+  // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
+  const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
+  const template = def.id === "javascript" || def.id === "typescript";
+  let commentCol = -1;
+  let inTemplate = false;
   return lines.map((text) => {
     const body = text.trimStart();
+    if (inTemplate) {
+      inTemplate = (body.replace(/\\./g, "").match(/`/g) || []).length % 2 === 0;
+      return text;
+    }
     if (!body) return "";
+    if (commentCol >= 0) {
+      // " * text" lines hang one space in from the comment's opening.
+      if (body.includes("*/")) {
+        const col = commentCol;
+        commentCol = -1;
+        prevBody = body;
+        return /^\*/.test(body) ? makeIndent(unit, col) + " " + body : text;
+      }
+      return /^\*/.test(body) ? makeIndent(unit, commentCol) + " " + body : text;
+    }
     let col = 0;
     if (prevBody != null) {
       col = prevCol;
@@ -34,6 +53,11 @@ function reindent(lines, def, unit) {
     col = Math.max(0, col);
     prevCol = col;
     prevBody = body;
+    if (cStyle) {
+      const open = body.lastIndexOf("/*");
+      if (open >= 0 && body.indexOf("*/", open + 2) < 0 && !/^\/\//.test(body)) commentCol = col;
+    }
+    if (template && (body.replace(/\\./g, "").match(/`/g) || []).length % 2 === 1) inTemplate = true;
     return makeIndent(unit, col) + body;
   });
 }
