@@ -13,19 +13,43 @@ import { codeOf, opensLevel, makeIndent, unitWidth, width } from "./editing";
 
 const MEANINGFUL_INDENT = new Set(["python", "yaml", "haskell"]);
 
+// Whether a multi-line string (a JavaScript template literal, a Go raw string) is
+// still open at the end of the line. A backtick inside a "string", a 'string' or a
+// comment doesn't start one. `open` says the line begins inside one.
+function stringOpen(text, open, escapes) {
+  let q = open ? "`" : "";
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\" && escapes && q !== "") { i++; continue; }
+    if (q) {
+      if (c === q) q = "";
+      continue;
+    }
+    if (c === "`" || c === '"' || c === "'") q = c;
+    else if (c === "/" && text[i + 1] === "/") break;
+    else if (c === "/" && text[i + 1] === "*") {
+      const end = text.indexOf("*/", i + 2);
+      if (end < 0) break;
+      i = end + 1;
+    }
+  }
+  return q === "`";
+}
+
 function reindent(lines, def, unit) {
   const u = unitWidth(unit);
   let prevCol = 0;
   let prevBody = null;
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
-  const template = def.id === "javascript" || def.id === "typescript";
+  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go";
+  const escapes = def.id !== "go";
   let commentCol = -1;
   let inTemplate = false;
   return lines.map((text) => {
     const body = text.trimStart();
     if (inTemplate) {
-      inTemplate = (body.replace(/\\./g, "").match(/`/g) || []).length % 2 === 0;
+      inTemplate = stringOpen(text, true, escapes);
       return text;
     }
     if (!body) return "";
@@ -57,7 +81,7 @@ function reindent(lines, def, unit) {
       const open = body.lastIndexOf("/*");
       if (open >= 0 && body.indexOf("*/", open + 2) < 0 && !/^\/\//.test(body)) commentCol = col;
     }
-    if (template && (body.replace(/\\./g, "").match(/`/g) || []).length % 2 === 1) inTemplate = true;
+    if (template && stringOpen(body, false, escapes)) inTemplate = true;
     return makeIndent(unit, col) + body;
   });
 }
