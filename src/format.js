@@ -13,19 +13,23 @@ import { codeOf, opensLevel, makeIndent, unitWidth, width } from "./editing";
 
 const MEANINGFUL_INDENT = new Set(["python", "yaml", "haskell"]);
 
-// Whether a multi-line string (a JavaScript template literal, a Go raw string) is
-// still open at the end of the line. A backtick inside a "string", a 'string' or a
-// comment doesn't start one. `open` says the line begins inside one.
-function stringOpen(text, open, escapes) {
-  let q = open ? "`" : "";
+// Which multi-line string is still open at the end of the line: "`" (a JavaScript
+// template literal, a Go raw string), '"""' (a Java, Kotlin, C#, Swift, Scala or Dart
+// text block) or "" for none. A backtick inside a "string", a 'string' or a comment
+// doesn't start one. `open` is what the line begins inside ("" for code).
+function stringOpen(text, open, escapes, triple) {
+  let q = open;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === "\\" && escapes && q !== "") { i++; continue; }
     if (q) {
-      if (c === q) q = "";
+      if (q === '"""') {
+        if (text.startsWith('"""', i)) { q = ""; i += 2; }
+      } else if (c === q) q = "";
       continue;
     }
-    if (c === "`" || c === '"' || c === "'") q = c;
+    if (triple && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
+    else if (c === "`" || c === '"' || c === "'") q = c;
     else if (c === "/" && text[i + 1] === "/") break;
     else if (c === "/" && text[i + 1] === "*") {
       const end = text.indexOf("*/", i + 2);
@@ -33,7 +37,7 @@ function stringOpen(text, open, escapes) {
       i = end + 1;
     }
   }
-  return q === "`";
+  return q === "`" || q === '"""' ? q : "";
 }
 
 function reindent(lines, def, unit) {
@@ -42,14 +46,15 @@ function reindent(lines, def, unit) {
   let prevBody = null;
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
-  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go";
+  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || !!def.triple;
+  const triple = !!def.triple;
   const escapes = def.id !== "go";
   let commentCol = -1;
-  let inTemplate = false;
+  let inTemplate = "";
   return lines.map((text) => {
     const body = text.trimStart();
     if (inTemplate) {
-      inTemplate = stringOpen(text, true, escapes);
+      inTemplate = stringOpen(text, inTemplate, escapes, triple);
       return text;
     }
     if (!body) return "";
@@ -81,7 +86,7 @@ function reindent(lines, def, unit) {
       const open = body.lastIndexOf("/*");
       if (open >= 0 && body.indexOf("*/", open + 2) < 0 && !/^\/\//.test(body)) commentCol = col;
     }
-    if (template && stringOpen(body, false, escapes)) inTemplate = true;
+    if (template) inTemplate = stringOpen(body, "", escapes, triple);
     return makeIndent(unit, col) + body;
   });
 }
