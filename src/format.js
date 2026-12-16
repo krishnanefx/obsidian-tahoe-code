@@ -13,11 +13,20 @@ import { codeOf, opensLevel, makeIndent, unitWidth, width } from "./editing";
 
 const MEANINGFUL_INDENT = new Set(["python", "yaml", "haskell"]);
 
+// Whether the "/" at text[i] begins a regular expression (after an operator or an
+// opening bracket, or at the start of the line, or after return/typeof...) rather than
+// being a division (after a name, a number or a closing bracket).
+function startsRegex(text, i) {
+  const before = text.slice(0, i).trimEnd();
+  if (!before) return true;
+  return /[(,=:[!&|?{};+\-*%<>~^]$/.test(before) || /(^|[^\w$.])(return|typeof|case|in|of|void|yield|await)$/.test(before);
+}
+
 // Which multi-line string is still open at the end of the line: "`" (a JavaScript
 // template literal, a Go raw string), '"""' (a Java, Kotlin, C#, Swift, Scala or Dart
 // text block) or "" for none. A backtick inside a "string", a 'string' or a comment
 // doesn't start one. `open` is what the line begins inside ("" for code).
-function stringOpen(text, open, escapes, triple) {
+function stringOpen(text, open, escapes, triple, regex) {
   let q = open;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -28,7 +37,16 @@ function stringOpen(text, open, escapes, triple) {
       } else if (c === q) q = "";
       continue;
     }
-    if (triple && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
+    if (regex && c === "/" && text[i + 1] !== "/" && text[i + 1] !== "*" && startsRegex(text, i)) {
+      // A regular expression literal: /`/ has a backtick that isn't a template literal.
+      let cls = false;
+      for (i++; i < text.length && (cls || text[i] !== "/"); i++) {
+        if (text[i] === "\\") i++;
+        else if (text[i] === "[") cls = true;
+        else if (text[i] === "]") cls = false;
+      }
+    }
+    else if (triple && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
     else if (c === "`" || c === '"' || c === "'") q = c;
     else if (c === "/" && text[i + 1] === "/") break;
     else if (c === "/" && text[i + 1] === "*") {
@@ -48,13 +66,14 @@ function reindent(lines, def, unit) {
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
   const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || !!def.triple;
   const triple = !!def.triple;
+  const regex = def.id === "javascript" || def.id === "typescript";
   const escapes = def.id !== "go";
   let commentCol = -1;
   let inTemplate = "";
   return lines.map((text) => {
     const body = text.trimStart();
     if (inTemplate) {
-      inTemplate = stringOpen(text, inTemplate, escapes, triple);
+      inTemplate = stringOpen(text, inTemplate, escapes, triple, regex);
       return text;
     }
     if (!body) return "";
@@ -86,7 +105,7 @@ function reindent(lines, def, unit) {
       const open = body.lastIndexOf("/*");
       if (open >= 0 && body.indexOf("*/", open + 2) < 0 && !/^\/\//.test(body)) commentCol = col;
     }
-    if (template) inTemplate = stringOpen(body, "", escapes, triple);
+    if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
     return makeIndent(unit, col) + body;
   });
 }
