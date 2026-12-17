@@ -19,6 +19,7 @@ const MEANINGFUL_INDENT = new Set(["python", "yaml", "haskell"]);
 function startsRegex(text, i) {
   const before = text.slice(0, i).trimEnd();
   if (!before) return true;
+  if (/(\+\+|--)$/.test(before)) return false; // i++ / 2: a postfix operator, then a division
   return /[(,=:[!&|?{};+\-*%<>~^]$/.test(before) || /(^|[^\w$.])(return|typeof|case|in|of|void|yield|await)$/.test(before);
 }
 
