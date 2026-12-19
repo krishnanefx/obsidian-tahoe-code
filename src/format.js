@@ -31,7 +31,7 @@ function stringOpen(text, open, escapes, triple, regex) {
   let q = open;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === "\\" && escapes && q !== "") { i++; continue; }
+    if (c === "\\" && q !== "" && (escapes || q === '"' || q === "'")) { i++; continue; } // Go: escapes in "" and '', none in a raw string
     if (q) {
       if (q === '"""') {
         if (text.startsWith('"""', i)) { q = ""; i += 2; }
