@@ -9,6 +9,7 @@
 
 import { Notice } from "obsidian";
 import { blockAt, splitLine, indentUnitOf } from "./blocks";
+import { lexCached } from "./lexer";
 import { codeOf, opensLevel, makeIndent, unitWidth, width } from "./editing";
 
 const MEANINGFUL_INDENT = new Set(["python", "yaml", "haskell"]);
@@ -103,8 +104,9 @@ function reindent(lines, def, unit) {
     prevCol = col;
     prevBody = body;
     if (cStyle) {
-      const open = body.lastIndexOf("/*");
-      if (open >= 0 && body.indexOf("*/", open + 2) < 0 && !/^\/\//.test(body)) commentCol = col;
+      // A /* that opens a comment which this line doesn't close (not one inside a string or after a //).
+      const last = lexCached(body, def).tokens.filter((t) => t.type === "comment").pop();
+      if (last && body.startsWith("/*", last.from) && body.indexOf("*/", last.from + 2) < 0) commentCol = col;
     }
     if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
     return makeIndent(unit, col) + body;
