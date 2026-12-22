@@ -17,6 +17,18 @@ function sortLines(lines, descending = false) {
   return descending ? sorted.reverse() : sorted;
 }
 
+// Indexes of the lines that repeat an earlier line exactly (blank lines are never counted as repeats).
+function repeatedLines(lines) {
+  const seen = new Set();
+  const out = [];
+  lines.forEach((line, i) => {
+    if (!line.trim()) return;
+    if (seen.has(line)) out.push(i);
+    else seen.add(line);
+  });
+  return out;
+}
+
 const trimEnd = (line) => line.replace(/[ \t]+$/, "");
 
 // A line's leading whitespace as tabs or as spaces, `tab` columns to a tab.
@@ -101,6 +113,20 @@ function removeBlankLines(view, block) {
   return true;
 }
 
+// Drop every repeat of an earlier line, in the selected lines or (with nothing selected) the whole block; the first of each stays.
+function removeDuplicateLines(view, block) {
+  const { doc, selection } = view.state;
+  const numbers = selection.main.empty ? allLines(block) : selectedLines(view.state, block);
+  const bodies = numbers.map((n) => doc.line(n).text.slice(splitLine(block, doc.line(n).text).prefix.length));
+  const changes = repeatedLines(bodies)
+    .map((i) => numbers[i])
+    .filter((n) => n < doc.lines) // the closing fence follows, so each has a line break to take
+    .map((n) => ({ from: doc.line(n).from, to: doc.line(n).to + 1 }));
+  if (!changes.length) return false;
+  view.dispatch({ changes, userEvent: "delete.tidy" });
+  return true;
+}
+
 function convertBlock(view, block, to) {
   const def = block.def;
   const tab = getIndentWidth() || (typeof def.unit === "number" ? def.unit : 4);
@@ -116,4 +142,4 @@ function jumpBlock(view, dir) {
   return true;
 }
 
-export { sortLines, trimEnd, convertIndent, neighbourBlock, selectBlock, blockText, duplicateBlock, sortSelected, trimBlock, removeBlankLines, convertBlock, jumpBlock };
+export { sortLines, repeatedLines, trimEnd, convertIndent, neighbourBlock, selectBlock, blockText, duplicateBlock, sortSelected, trimBlock, removeBlankLines, removeDuplicateLines, convertBlock, jumpBlock };
