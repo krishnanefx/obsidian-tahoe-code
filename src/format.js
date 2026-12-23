@@ -34,8 +34,8 @@ function stringOpen(text, open, escapes, triple, regex) {
     const c = text[i];
     if (c === "\\" && q !== "" && (escapes || q === '"' || q === "'")) { i++; continue; } // Go: escapes in "" and '', none in a raw string
     if (q) {
-      if (q === '"""') {
-        if (text.startsWith('"""', i)) { q = ""; i += 2; }
+      if (q === '"""' || q === "'''") {
+        if (text.startsWith(q, i)) { q = ""; i += 2; }
       } else if (c === q) q = "";
       continue;
     }
@@ -49,6 +49,7 @@ function stringOpen(text, open, escapes, triple, regex) {
       }
     }
     else if (triple && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
+    else if (triple === "dart" && c === "'" && text.startsWith("'''", i)) { q = "'''"; i += 2; } // Dart also writes '''…'''
     else if (c === "`" || c === '"' || c === "'") q = c;
     else if (c === "/" && text[i + 1] === "/") break;
     else if (c === "/" && text[i + 1] === "*") {
@@ -57,7 +58,7 @@ function stringOpen(text, open, escapes, triple, regex) {
       i = end + 1;
     }
   }
-  return q === "`" || q === '"""' ? q : "";
+  return q === "`" || q === '"""' || q === "'''" ? q : "";
 }
 
 function reindent(lines, def, unit) {
@@ -67,7 +68,7 @@ function reindent(lines, def, unit) {
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
   const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || !!def.triple;
-  const triple = !!def.triple;
+  const triple = def.triple ? (def.id === "dart" ? "dart" : true) : false;
   const regex = def.id === "javascript" || def.id === "typescript";
   const escapes = def.id !== "go";
   let commentCol = -1;
