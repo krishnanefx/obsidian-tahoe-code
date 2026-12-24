@@ -36,6 +36,8 @@ function stringOpen(text, open, escapes, triple, regex) {
     if (q) {
       if (q === '"""' || q === "'''") {
         if (text.startsWith(q, i)) { q = ""; i += 2; }
+      } else if (q[0] === "]") {
+        if (text.startsWith(q, i)) { i += q.length - 1; q = ""; } // Lua: [[ ... ]] or [==[ ... ]==]
       } else if (c === q) q = "";
       continue;
     }
@@ -48,7 +50,9 @@ function stringOpen(text, open, escapes, triple, regex) {
         else if (text[i] === "]") cls = false;
       }
     }
-    else if (triple && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
+    else if (triple === "lua" && c === "-" && text[i + 1] === "-") break; // a Lua comment: a [[ in it isn't a string
+    else if (triple === "lua" && c === "[" && /^\[=*\[/.test(text.slice(i))) { const eq = /^\[(=*)\[/.exec(text.slice(i))[1]; q = "]" + eq + "]"; i += eq.length + 1; }
+    else if (triple && triple !== "lua" && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
     else if (triple === "dart" && c === "'" && text.startsWith("'''", i)) { q = "'''"; i += 2; } // Dart also writes '''…'''
     else if (c === "`" || c === '"' || c === "'") q = c;
     else if (c === "/" && text[i + 1] === "/") break;
@@ -58,7 +62,7 @@ function stringOpen(text, open, escapes, triple, regex) {
       i = end + 1;
     }
   }
-  return q === "`" || q === '"""' || q === "'''" ? q : "";
+  return q === "`" || q === '"""' || q === "'''" || q[0] === "]" ? q : "";
 }
 
 function reindent(lines, def, unit) {
@@ -67,8 +71,8 @@ function reindent(lines, def, unit) {
   let prevBody = null;
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
-  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || !!def.triple;
-  const triple = def.triple ? (def.id === "dart" ? "dart" : true) : false;
+  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || def.id === "lua" || !!def.triple;
+  const triple = def.id === "lua" ? "lua" : def.triple ? (def.id === "dart" ? "dart" : true) : false;
   const regex = def.id === "javascript" || def.id === "typescript";
   const escapes = def.id !== "go";
   let commentCol = -1;
@@ -110,6 +114,7 @@ function reindent(lines, def, unit) {
       if (last && body.startsWith("/*", last.from) && body.indexOf("*/", last.from + 2) < 0) commentCol = col;
     }
     if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
+    if (inTemplate[0] === "]") prevBody = body.slice(0, body.lastIndexOf("[" + inTemplate.slice(1, -1) + "[")); // the [[ that opens a Lua string isn't a bracket that opens a level
     return makeIndent(unit, col) + body;
   });
 }
