@@ -77,8 +77,13 @@ function reindent(lines, def, unit) {
   const escapes = def.id !== "go";
   let commentCol = -1;
   let inTemplate = "";
+  let heredoc = null; // a shell here-document: its lines are text, up to the line that is just the word
   return lines.map((text) => {
     const body = text.trimStart();
+    if (heredoc) {
+      if ((heredoc.dash ? body : text) === heredoc.word) heredoc = null;
+      return text;
+    }
     if (inTemplate) {
       inTemplate = stringOpen(text, inTemplate, escapes, triple, regex);
       return text;
@@ -112,6 +117,10 @@ function reindent(lines, def, unit) {
       // A /* that opens a comment which this line doesn't close (not one inside a string or after a //).
       const last = lexCached(body, def).tokens.filter((t) => t.type === "comment").pop();
       if (last && body.startsWith("/*", last.from) && body.indexOf("*/", last.from + 2) < 0) commentCol = col;
+    }
+    if (def.id === "shell") {
+      const h = /(?:^|[^<])<<(?!<)(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/.exec(body);
+      if (h) heredoc = { dash: !!h[1], word: h[2] || h[3] || h[4] };
     }
     if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
     if (inTemplate[0] === "]") prevBody = body.slice(0, body.lastIndexOf("[" + inTemplate.slice(1, -1) + "[")); // the [[ that opens a Lua string isn't a bracket that opens a level
