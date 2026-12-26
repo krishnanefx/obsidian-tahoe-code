@@ -81,7 +81,7 @@ function reindent(lines, def, unit) {
   return lines.map((text) => {
     const body = text.trimStart();
     if (heredoc) {
-      if ((heredoc.dash ? body : text) === heredoc.word) heredoc = null;
+      if (heredoc.php ? body.startsWith(heredoc.word) && !/^\w/.test(body.slice(heredoc.word.length)) : (heredoc.dash ? body : text) === heredoc.word) heredoc = null;
       return text;
     }
     if (inTemplate) {
@@ -120,6 +120,14 @@ function reindent(lines, def, unit) {
     }
     if (def.id === "shell") {
       const h = /(?:^|[^<])<<(?!<)(-?)\s*(?:"([^"]+)"|'([^']+)'|\\?([\w.-]+))/.exec(body);
+      if (h) heredoc = { dash: !!h[1], word: h[2] || h[3] || h[4] };
+    }
+    // PHP's <<<EOT and Perl's and Ruby's <<EOT, <<~EOT and <<-EOT here-documents.
+    if (def.id === "php") {
+      const h = /<<<\s*(?:"([^"]+)"|'([^']+)'|(\w+))/.exec(body);
+      if (h) heredoc = { php: true, word: h[1] || h[2] || h[3] };
+    } else if (def.id === "perl" || def.id === "ruby") {
+      const h = /(?:^|[^<])<<([~-]?)(?:"([^"]+)"|'([^']+)'|([A-Z_][A-Z0-9_]*)\b)/.exec(body);
       if (h) heredoc = { dash: !!h[1], word: h[2] || h[3] || h[4] };
     }
     if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
