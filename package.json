@@ -1,6 +1,6 @@
 {
   "name": "obsidian-tahoe-code",
-  "version": "1.6.5",
+  "version": "1.6.6",
   "description": "An IDE in Obsidian's code blocks.",
   "private": true,
   "license": "MIT",

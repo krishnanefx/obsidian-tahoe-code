@@ -32,9 +32,11 @@ function stringOpen(text, open, escapes, triple, regex) {
   let q = open;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
-    if (c === "\\" && q !== "" && !q.startsWith("raw:") && (escapes || q === '"' || q === "'")) { i++; continue; } // Go: escapes in "" and '', none in a raw string
+    if (c === "\\" && q !== "" && !q.startsWith("raw:") && q !== "verbatim" && (escapes || q === '"' || q === "'")) { i++; continue; } // Go: escapes in "" and '', none in a raw string
     if (q) {
-      if (q.startsWith("raw:")) {
+      if (q === "verbatim") {
+        if (c === '"') { if (text[i + 1] === '"') i++; else q = ""; } // a C# @"…" string: no escapes, and "" is a quote
+      } else if (q.startsWith("raw:")) {
         const close = q.slice(4); // a Rust raw string: r"…" or r#"…"#, with no escapes
         if (text.startsWith(close, i)) { i += close.length - 1; q = ""; }
       } else if (q === '"""' || q === "'''") {
@@ -56,6 +58,7 @@ function stringOpen(text, open, escapes, triple, regex) {
     else if (triple === "lua" && c === "-" && text[i + 1] === "-") break; // a Lua comment: a [[ in it isn't a string
     else if (triple === "lua" && c === "[" && /^\[=*\[/.test(text.slice(i))) { const eq = /^\[(=*)\[/.exec(text.slice(i))[1]; q = "]" + eq + "]"; i += eq.length + 1; }
     else if (triple === "rust" && c === "r" && !/[\w$]/.test(text[i - 1] || "") && /^r#*"/.test(text.slice(i))) { const h = /^r(#*)"/.exec(text.slice(i))[1]; q = 'raw:"' + h; i += h.length + 1; }
+    else if (triple === "csharp" && c === "@" && text[i + 1] === '"' && !text.startsWith('@"""', i)) { q = "verbatim"; i += 1; }
     else if (triple && triple !== "lua" && triple !== "rust" && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
     else if (triple === "dart" && c === "'" && text.startsWith("'''", i)) { q = "'''"; i += 2; } // Dart also writes '''…'''
     else if (c === "`" || c === '"' || c === "'") q = c;
@@ -66,7 +69,7 @@ function stringOpen(text, open, escapes, triple, regex) {
       i = end + 1;
     }
   }
-  return q === "`" || q.startsWith("raw:") || q === '"""' || q === "'''" || q[0] === "]" ? q : "";
+  return q === "`" || q === "verbatim" || q.startsWith("raw:") || q === '"""' || q === "'''" || q[0] === "]" ? q : "";
 }
 
 function reindent(lines, def, unit) {
@@ -76,7 +79,7 @@ function reindent(lines, def, unit) {
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
   const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || def.id === "lua" || def.id === "rust" || !!def.triple;
-  const triple = def.id === "lua" ? "lua" : def.id === "rust" ? "rust" : def.triple ? (def.id === "dart" ? "dart" : true) : false;
+  const triple = def.id === "lua" ? "lua" : def.id === "rust" ? "rust" : def.triple ? (def.id === "dart" ? "dart" : def.id === "csharp" ? "csharp" : true) : false;
   const regex = def.id === "javascript" || def.id === "typescript";
   const escapes = def.id !== "go";
   let commentCol = -1;
