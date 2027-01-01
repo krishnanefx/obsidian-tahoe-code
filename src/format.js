@@ -58,8 +58,9 @@ function stringOpen(text, open, escapes, triple, regex) {
     else if (triple === "lua" && c === "-" && text[i + 1] === "-") break; // a Lua comment: a [[ in it isn't a string
     else if (triple === "lua" && c === "[" && /^\[=*\[/.test(text.slice(i))) { const eq = /^\[(=*)\[/.exec(text.slice(i))[1]; q = "]" + eq + "]"; i += eq.length + 1; }
     else if (triple === "rust" && c === "r" && !/[\w$]/.test(text[i - 1] || "") && /^r#*"/.test(text.slice(i))) { const h = /^r(#*)"/.exec(text.slice(i))[1]; q = 'raw:"' + h; i += h.length + 1; }
+    else if (triple === "cpp" && c === "R" && text[i + 1] === '"' && (!/[\w$]/.test(text[i - 1] || "") || /(?:^|[^\w$])(?:u8|u|U|L)$/.test(text.slice(0, i))) && /^R"[^()\\\s]{0,16}\(/.test(text.slice(i))) { const d = /^R"([^()\\\s]{0,16})\(/.exec(text.slice(i)); q = "raw:)" + d[1] + '"'; i += d[0].length - 1; } // a C++ raw string: R"x(…)x", with no escapes
     else if (triple === "csharp" && c === "@" && text[i + 1] === '"' && !text.startsWith('@"""', i)) { q = "verbatim"; i += 1; }
-    else if (triple && triple !== "lua" && triple !== "rust" && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
+    else if (triple && triple !== "lua" && triple !== "rust" && triple !== "cpp" && c === '"' && text.startsWith('"""', i)) { q = '"""'; i += 2; }
     else if (triple === "dart" && c === "'" && text.startsWith("'''", i)) { q = "'''"; i += 2; } // Dart also writes '''…'''
     else if (c === "`" || c === '"' || c === "'") q = c;
     else if (c === "/" && text[i + 1] === "/") break;
@@ -78,8 +79,8 @@ function reindent(lines, def, unit) {
   let prevBody = null;
   // Inside a /* */ comment or a JavaScript template literal the text is content, not code.
   const cStyle = def.block && def.block[0] === "/*" && def.block[1] === "*/";
-  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || def.id === "lua" || def.id === "rust" || !!def.triple;
-  const triple = def.id === "lua" ? "lua" : def.id === "rust" ? "rust" : def.triple ? (def.id === "dart" ? "dart" : def.id === "csharp" ? "csharp" : true) : false;
+  const template = def.id === "javascript" || def.id === "typescript" || def.id === "go" || def.id === "lua" || def.id === "rust" || def.id === "cpp" || !!def.triple;
+  const triple = def.id === "lua" ? "lua" : def.id === "rust" ? "rust" : def.id === "cpp" ? "cpp" : def.triple ? (def.id === "dart" ? "dart" : def.id === "csharp" ? "csharp" : true) : false;
   const regex = def.id === "javascript" || def.id === "typescript";
   const escapes = def.id !== "go";
   let commentCol = -1;
@@ -138,6 +139,7 @@ function reindent(lines, def, unit) {
       if (h) heredoc = { dash: !!h[1], word: h[2] || h[3] || h[4] };
     }
     if (template) inTemplate = stringOpen(body, "", escapes, triple, regex);
+    if (inTemplate.startsWith("raw:)")) prevBody = body.replace(/\($/, ""); // the ( that ends R"x( belongs to the string, it opens no level
     if (inTemplate[0] === "]") prevBody = body.slice(0, body.lastIndexOf("[" + inTemplate.slice(1, -1) + "[")); // the [[ that opens a Lua string isn't a bracket that opens a level
     return makeIndent(unit, col) + body;
   });
